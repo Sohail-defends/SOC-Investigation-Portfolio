@@ -1,0 +1,26 @@
+Incident Investigation Report: PoisonedCredentials
+
+Category: Network Forensics
+Tactics: Credential Access, Collection
+Tool: Wireshark (PoisonedCredentials.pcap)
+Analyst: SOC Analyst Tier 1
+
+1. Executive Summary
+
+The organization experienced an LLMNR/NBT-NS poisoning attack. An attacker on the internal network spoofed name resolution responses to capture authentication attempts from legitimate hosts, resulting in credential compromise and subsequent SMB access to a targeted machine.
+
+2. Key Findings (ACR Log)
+
+The first victim at 192.168.232.162 mistyped a file share as fileshaare, generating LLMNR queries over UDP 5355 to 224.0.0.252. The rogue machine at 192.168.232.215 answered all of these queries, claiming the name resolved to itself. A second victim at 192.168.232.176 mistyped prinetr and likewise received poisoned responses from 192.168.232.215. When the victim connected over SMB TCP 445, an SMB2 Session Setup Request exposed an NTLMSSP_AUTH message in Frame 242. The NTLMv2 attributes identified the NetBIOS domain as CYBERCACTUS, DNS domain as cybercactus.local, and compromised username as janesmith. The same NTLMv2 attribute block confirmed the NetBIOS computer name as ACCOUNTINGPC, the machine accessed via SMB.
+
+3. Timeline of Attack
+
+First, 192.168.232.162 mistyped the share name as fileshaare, triggering LLMNR queries in Frames 52 through 85. The rogue host 192.168.232.215 immediately responded in Frames 55 through 88. Next, 192.168.232.176 mistyped prinetr in Frames 168 through 186 and received poisoned responses from the same rogue host. Finally, the victim connected via SMB2 to 192.168.232.215, and Frame 242 captured the NTLMSSP_AUTH for user janesmith from host ACCOUNTINGPC, allowing the attacker to harvest the NTLMv2 hash.
+
+4. Impact and Root Cause
+
+The root cause is that LLMNR and NBT-NS are enabled on the network and SMB signing is not enforced. The impact is that NTLMv2 credentials for cybercactus.local\janesmith on ACCOUNTINGPC were captured, enabling offline cracking or relay attacks and potential lateral movement.
+
+5. Recommendations
+
+Disable LLMNR and NBT-NS via Group Policy on all endpoints, enforce SMB signing, and restrict NTLM in favor of Kerberos. Reset credentials for janesmith and audit ACCOUNTINGPC for unauthorized access. Segment the network, monitor UDP 5355 and 137 for poisoning activity, and ensure proper DNS search suffixes to reduce mistyped-name fallback.
