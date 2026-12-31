@@ -1,0 +1,56 @@
+SOC Incident Investigation Report: PsExec Lateral Movement
+
+Challenge: CyberDefenders – PsExec Hunt
+Analyst: SOC Analyst (Blue Team)
+Environment: Isolated Kali Linux VM (VirtualBox NAT)
+
+
+
+1. Executive Summary
+
+A network forensic investigation was conducted on the provided packet capture (psexec-hunt.pcapng) following an Intrusion Detection System (IDS) alert for suspicious PsExec activity. Analysis confirmed unauthorized lateral movement originating from HR-PC (10.0.0.130). The attacker authenticated over SMB using the compromised account ssales and leveraged the legitimate PsExec utility to pivot sequentially to SALES-PC (10.0.0.133) and MARKETING-PC (10.0.0.131).
+
+2. Investigation Objectives & Key Findings
+
+The investigation successfully identified the attacker's entry point, authentication credentials, deployed artifacts, and scope of compromise:
+
+· Initial Access IP: 10.0.0.130 (HR-PC)
+· First Pivot Host: SALES-PC (10.0.0.133)
+· Compromised Credential: ssales
+· Service Executable: PSEXESVC.exe
+· Installation Share: ADMIN$
+· Communication Share: IPC$
+· Second Pivot Host: MARKETING-PC (10.0.0.131)
+
+3. Technical Analysis & Methodology
+
+The investigation was performed using Wireshark, applying protocol-specific display filters (smb2, dcerpc, ntlmssp) to trace attacker activity.
+
+Initial SMB2 session setup traffic showed 10.0.0.130 initiating a connection to 10.0.0.133 on TCP port 445. NTLMSSP authentication packets confirmed the use of account ssales, while the NTLM challenge packet revealed the target hostname as SALES-PC. Tree Connect requests to the ADMIN$ administrative share were followed by file creation and write operations for PSEXESVC.exe.
+
+Subsequent DCE/RPC traffic on port 135 revealed remote service control calls (OpenSCManager2, CreateServiceW, StartServiceW), confirming remote execution via the PsExec service mechanism. Communication between hosts occurred over the IPC$ share via the PsExec named pipe.
+
+Further SMB2 analysis toward 10.0.0.131 showed similar PsExec artifacts, including PSEXEC-HR-PC-*.key and PSEXESVC-HR-PC-*-stdout/stderr files. The corresponding NTLM challenge identified the second target hostname as MARKETING-PC.
+
+4. Activity Timeline
+
+The attacker's activity began at approximately 283.37 seconds into the capture with a TCP SYN from 10.0.0.130 to 10.0.0.133 on port 445. Within milliseconds, NTLM authentication as ssales and connection to the ADMIN$ share occurred. The PSEXESVC.exe binary was uploaded between 283.41 and 283.42 seconds, followed by DCE/RPC service creation and start calls at 283.50 seconds. Later traffic around 283.71 seconds showed PsExec key and output files being exchanged with 10.0.0.131, with additional authentication attempts observed around 534 seconds.
+
+5. Indicators of Compromise (IOCs)
+
+· Internal IPs: 10.0.0.130, 10.0.0.133, 10.0.0.131
+· Hostnames: HR-PC, SALES-PC, MARKETING-PC
+· Username: ssales
+· File Artifact: PSEXESVC.exe
+· Network Shares: ADMIN$, IPC$
+· Protocols/Ports: SMB (TCP 445), DCERPC (TCP 135)
+· Named Pipe / Artifact Names: PSEXEC-HR-PC-*.key, PSEXESVC-HR-PC-*-stdout/stderr
+
+6. Scope Limitations
+
+Based strictly on the provided PCAP, the investigation confirms lateral movement via PsExec, use of the ssales credential, and abuse of ADMIN$ and IPC$ shares. However, it cannot determine how the ssales credentials were initially compromised, the exact commands executed by the service, or whether persistence or data exfiltration occurred outside the capture window.
+
+7. Recommendations
+
+Immediately reset the ssales account credentials and audit its recent activity. Restrict SMB access and remote service creation where operationally unnecessary. Isolate and forensically image 10.0.0.130, 10.0.0.133, and 10.0.0.131. Deploy monitoring alerts for PSEXESVC.exe execution and the PSEXESVC named pipe. Enforce least privilege and enable SMB signing across the environment.
+
