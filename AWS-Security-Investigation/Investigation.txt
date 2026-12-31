@@ -1,0 +1,82 @@
+Investigation Report: AWSRaid (CyberDefenders)
+
+1. About the Lab
+
+· Lab Name: AWSRaid
+· Platform: CyberDefenders (SOC Analyst Tier 1 – Level 1)
+· Category: Cloud Forensics
+· Estimated Time: 30 minutes
+· Tools Used: Splunk, AWS CloudTrail logs
+· Objective: Investigate AWS CloudTrail logs in Splunk to identify unauthorized access, analyze configuration changes, detect persistence mechanisms, and reconstruct the attacker's actions after an initial account compromise.
+
+2. Scenario Summary
+
+An attacker compromised an AWS user account and used it to perform unauthorized actions in the cloud environment. The CloudTrail logs were ingested into Splunk, and the task was to trace the attacker's activity from initial access through persistence and data access.
+
+3. Investigation Process & Evidence
+
+Q1: Compromised User Account
+
+· Query Used: index="aws_cloudtrail" eventSource="signin.amazonaws.com" errorMessage="Failed authentication"
+· Finding: helpdesk.luke had 10 failed authentication events (52.632% of failures), indicating brute-force attempts before compromise.
+· Answer: helpdesk.luke
+
+Q2: First S3 Object Access Timestamp
+
+· Query Used: index="aws_cloudtrail" eventSource="s3.amazonaws.com" eventName="GetObject" userIdentity.userName="helpdesk.luke" | sort 0 _time
+· Finding: First GetObject event occurred at 2023-11-02T09:55:53.000+00:00.
+· Answer: 2023-11-02 09:55 (UTC)
+
+Q3: Bucket Containing a DWG File
+
+· Query Used: index="aws_cloudtrail" eventSource="s3.amazonaws.com" "dwg" | stats count by requestParameters.bucketName, requestParameters.key
+· Finding: Bucket product-designs-repository31183937 contains Product2_CAD_Designs.dwg.
+· Answer: product-designs-repository31183937
+
+Q4: Bucket Configuration Changed for Public Access
+
+· Query Used: index="aws_cloudtrail" eventSource="s3.amazonaws.com" eventName="PutBucketPublicAccessBlock" | stats count by requestParameters.bucketName
+· Finding: Attacker modified public access configuration for backup-and-restore98825501.
+· Answer: backup-and-restore98825501
+
+Q5: New User Account Created for Persistence
+
+· Query Used: index="aws_cloudtrail" eventName="CreateUser" | stats count by requestParameters.userName, userIdentity.userName
+· Finding: helpdesk.luke created new user marketing.mark.
+· Answer: marketing.mark
+
+Q6: Group Assigned to New User
+
+· Query Used: index="aws_cloudtrail" eventName="AddUserToGroup" | stats count by requestParameters.groupName, requestParameters.userName
+· Finding: helpdesk.luke added marketing.mark to the Admins group.
+· Answer: Admins
+
+4. Indicators of Compromise (IOCs)
+
+· Compromised Account: helpdesk.luke
+· Attacker Created Account: marketing.mark
+· Privilege Escalation Group: Admins
+· Exposed/Modified Bucket: backup-and-restore98825501
+· Target Data Bucket: product-designs-repository31183937 (Product2_CAD_Designs.dwg)
+· First S3 Access: 2023-11-02 09:55 UTC
+
+5. MITRE ATT&CK Mapping (Evidence-Supported)
+
+· T1110 – Brute Force (failed authentication attempts on helpdesk.luke)
+· T1078 – Valid Accounts (use of compromised credentials)
+· T1530 – Data from Cloud Storage (S3 GetObject)
+· T1136.003 – Create Account: Cloud Account (marketing.mark)
+· T1098 – Account Manipulation (added to Admins group)
+· T1562.008 – Impair Defenses: Disable or Modify Cloud Logs/Configurations (public access modification)
+
+6. Conclusion
+
+The attacker gained access via compromised credentials of helpdesk.luke after multiple failed authentication attempts. They accessed S3 buckets, including one containing a DWG file, modified a bucket's public access configuration, created a new user (marketing.mark), and added that user to the Admins group for persistence and privilege escalation. All findings are confirmed from AWS CloudTrail logs in Splunk.
+
+7. Lessons Learned
+
+1. Monitor failed authentication spikes to detect brute-force attempts early.
+2. Alert on CreateUser, AddUserToGroup, and public access configuration changes in CloudTrail.
+3. Use Splunk stats count by to quickly summarize suspicious activity by user, bucket, or event.
+4. Always verify field names and case sensitivity (e.g., eventName) in Splunk queries.
+5. Map cloud findings to MITRE ATT&CK for structured reporting and interview discussions.
