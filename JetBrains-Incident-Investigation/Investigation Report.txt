@@ -1,0 +1,155 @@
+Investigation Report: JetBrains Lab
+
+1. Lab Overview
+
+- Lab Name: JetBrains
+- Platform: CyberDefenders
+- Category: Network Forensics
+- Difficulty: Easy
+- Completion Status: 9/9 Questions (100%)
+
+Objective
+
+Analyze the provided "Capture.pcap" file using Wireshark to investigate a simulated TeamCity server compromise, identify exploitation activity, reconstruct the attack chain, extract IOCs, and map observed techniques to MITRE ATT&CK.
+
+2. Tools Used
+
+- Wireshark: HTTP stream analysis, packet filtering, and network traffic inspection.
+- Thunar (Ubuntu): Accessing lab artifacts.
+- CyberDefenders: Practical investigation environment.
+- MITRE ATT&CK: Mapping observed attacker techniques.
+
+3. Evidence Examined
+
+- PCAP file: "Capture.pcap"
+- File size: 24.1 MiB (25,231,100 bytes).
+- Attacker IP: "23.158.56.196"
+- TeamCity server: "172.31.25.119"
+- Additional server endpoint: "3.71.79.4:8111"
+- Relevant HTTP streams included "tcp.stream eq 364" and "tcp.stream eq 601".
+- Suspicious HTTP paths included "/hax?jsp=...", "/admin/pluginUpload.html", and "/plugins/NSt8bHTg/NSt8bHTg.jsp".
+
+4. Key Findings
+
+Finding 1: Vulnerable TeamCity Server
+
+Identified TeamCity version "2023.11.3" (build "147512") in the HTTP response.
+
+Finding 2: Authentication Bypass
+
+Observed suspicious requests using the "/hax?jsp=..." path, associated with CVE-2024-27198.
+
+Finding 3: Unauthorized Administrator Account Creation
+
+Identified a POST request to:
+
+"/hax?jsp=/app/rest/users;.jsp"
+
+The request created an account with:
+
+- Username: "c91oyemw"
+- Role: "SYSTEM_ADMIN"
+
+The lab traffic also contained an associated password. It is intentionally omitted from this public report.
+
+Finding 4: Malicious Plugin Upload
+
+Identified a multipart HTTP POST request to:
+
+"/admin/pluginUpload.html"
+
+The uploaded file was:
+
+"NSt8bHTg.zip"
+
+Finding 5: Webshell Deployment
+
+The uploaded plugin exposed a JSP webshell:
+
+"NSt8bHTg.jsp"
+
+Observed path:
+
+"/plugins/NSt8bHTg/NSt8bHTg.jsp"
+
+Finding 6: Command Execution
+
+Identified POST requests to the webshell endpoint containing system commands.
+
+The first observed command execution was recorded at:
+
+"2024-06-30 08:03 UTC"
+
+Finding 7: Credential File Manipulation
+
+Observed activity involving modification of "Creds.txt", replacing its contents with fake credentials.
+
+Finding 8: Attempted Docker Container Escape
+
+Identified Docker commands involving:
+
+- "--privileged"
+- Mounting the host filesystem at "/host"
+- "chroot /host"
+
+These commands indicate an attempted container escape. Successful escape to the host was not established by the available evidence.
+
+5. Indicators of Compromise (IOCs)
+
+Indicator| Observed Value
+Attacker IP| "23.158.56.196"
+TeamCity server| "172.31.25.119"
+Additional endpoint| "3.71.79.4:8111"
+Malicious plugin| "NSt8bHTg.zip"
+Webshell| "NSt8bHTg.jsp"
+Created account| "c91oyemw"
+Modified file| "Creds.txt"
+
+Suspicious HTTP Paths
+
+- "/hax?jsp=/app/rest/server;.jsp"
+- "/hax?jsp=/app/rest/users;.jsp"
+- "/admin/pluginUpload.html"
+- "/plugins/NSt8bHTg/NSt8bHTg.jsp"
+
+6. MITRE ATT&CK Mapping
+
+Technique| Name| Observed Activity
+T1190| Exploit Public-Facing Application| TeamCity authentication bypass
+T1505.003| Server Software Component: Web Shell| JSP webshell deployment
+T1136| Create Account| Unauthorized TeamCity account creation; exact account subtype not established
+T1565.001| Stored Data Manipulation| Credential file manipulation
+T1611| Escape to Host| Attempted Docker container escape
+
+7. Investigation Conclusion
+
+The investigation identified a simulated TeamCity server compromise involving authentication bypass activity associated with CVE-2024-27198.
+
+The attacker created an unauthorized administrator account, uploaded a malicious plugin that exposed a JSP webshell, and used the webshell to execute commands. Additional activity involved credential-file manipulation and Docker commands indicating an attempted container escape.
+
+The findings are supported by the HTTP traffic examined in "Capture.pcap". However, successful container escape was not confirmed.
+
+8. Lessons Learned
+
+1. Inspect HTTP POST requests and multipart uploads when investigating suspicious web activity.
+2. Use Wireshark's Follow HTTP Stream feature to reconstruct request and response activity.
+3. Monitor unusual authentication and plugin-upload endpoints.
+4. Verify software versions against known vulnerability information.
+5. Extract and document IOCs systematically.
+6. Use MITRE ATT&CK to classify observed attacker behavior.
+7. Distinguish confirmed actions from attempted activities when writing investigation reports.
+
+9. Practical Skills Gained
+
+Through this investigation, I practised:
+
+- PCAP analysis using Wireshark.
+- HTTP request and response inspection.
+- Network-based attack reconstruction.
+- Suspicious file and webshell identification.
+- IOC extraction.
+- MITRE ATT&CK technique mapping.
+- Evidence-based security reporting.
+
+
+
